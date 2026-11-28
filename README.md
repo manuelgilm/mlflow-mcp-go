@@ -153,6 +153,11 @@ Merges that leave `VERSION` unchanged publish nothing, so the version only
 moves when you say so. The server's reported version in `cmd/mlflow-mcp/main.go`
 must be kept in sync with `VERSION`.
 
+## Writing
+
+- [Building an MCP server taught me more about interfaces than AI](https://gilmanuel.com/ai/articles/mcp-server-interfaces/)
+  — the design decisions behind this server, written at [v0.2.1](https://github.com/manuelgilm/mlflow-mcp-go/releases/tag/v0.2.1).
+
 ## Dependencies and license
 
 - Go 1.26
