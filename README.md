@@ -74,14 +74,14 @@ Notes:
 
 ```
 cmd/mlflow-mcp/        wiring only: config, server, register*()
-internal/mlflow/     a plain HTTP client: client.go, types.go, errors.go
 internal/server/     the MCP adapters: tools.go, resources.go, prompts.go
 scripts/             seed_mlflow.py, a fixture generator for manual testing
 ```
 
-`internal/mlflow` never imports `mcp`; `internal/server` never issues HTTP
-directly. The client is a plain HTTP client, and the server layer adapts it.
-That one seam is the whole design:
+The server talks to MLflow only through
+[`github.com/manuelgilm/mlflow-go`](https://github.com/manuelgilm/mlflow-go),
+a stdlib-only HTTP client. `internal/server` never issues HTTP directly, and
+the library never imports `mcp`. That one seam is the whole design:
 
 ```mermaid
 sequenceDiagram
@@ -90,13 +90,13 @@ sequenceDiagram
 
     box mlflow-mcp (Go process)
         participant H as internal/server
-        participant K as internal/mlflow
+        participant K as mlflow-go
     end
 
     participant M as MLflow<br>Tracking Server
 
     C->>H: tools/call get_run {run_id}
-    H->>K: GetRun(ctx, run_id)
+    H->>K: Runs.Get(ctx, run_id)
     K->>M: GET /api/2.0/mlflow/runs/get?run_id=…
 
     alt run exists
@@ -105,15 +105,15 @@ sequenceDiagram
         H-->>C: result {structuredContent: RunSummary}
     else not found
         M-->>K: 404 {error_code, message}
-        K-->>H: *APIError
+        K-->>H: *APIError (IsNotFound)
         H-->>C: result {isError: true}
     end
 ```
 
-Every arrow into `internal/mlflow` is HTTP; every arrow into `internal/server`
-is JSON-RPC. `search_runs` loops inside `internal/mlflow` over `page_token`
-until it has `max_results` runs or the server is exhausted, then reports
-`truncated` rather than handing the model a cursor.
+Every arrow into `mlflow-go` is HTTP; every arrow into `internal/server` is
+JSON-RPC. `search_runs` loops inside `mlflow-go` over `page_token` until it has
+`max_results` runs or the server is exhausted, then reports `truncated` rather
+than handing the model a cursor.
 
 Error semantics differ per surface, deliberately:
 
@@ -159,6 +159,8 @@ must be kept in sync with `VERSION`.
 - [`github.com/modelcontextprotocol/go-sdk`](https://github.com/modelcontextprotocol/go-sdk)
   pinned to `v1.8.0` — the protocol moves fast; the version is stated here on
   purpose.
+- [`github.com/manuelgilm/mlflow-go`](https://github.com/manuelgilm/mlflow-go)
+  pinned to `v0.5.1` — the stdlib-only MLflow REST client.
 - MLflow 3.x, targeted through its `/api/2.0/` REST prefix (that prefix is the
   API version, not the MLflow version).
 

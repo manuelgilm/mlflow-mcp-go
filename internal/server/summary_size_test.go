@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/manuelgilm/mlflow-mcp-go/internal/mlflow"
+	"github.com/manuelgilm/mlflow-go"
 )
 
 // rawRunFixture is a realistic runs/get body: long param, system tags including
