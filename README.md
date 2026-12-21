@@ -145,9 +145,10 @@ the `GITHUB_TOKEN` (no personal access token needed):
 
 1. Changes reach `main` only through a pull request whose CI is green
    (`build`, `vet`, `gofmt`, `test -race`).
-2. To release, bump `VERSION` in the PR (e.g. `0.2.1` → `0.2.2`).
-3. On merge, the `release` workflow tags `v<version>` and publishes a GitHub
-   Release with auto-generated notes.
+2. To release, bump `VERSION` in the PR (e.g. `0.2.2` → `0.2.3`).
+3. On merge, the `ci` workflow's `release` job — which runs only after `test`
+   succeeds on `main` — tags `v<version>` and publishes a GitHub Release with
+   auto-generated notes.
 
 Merges that leave `VERSION` unchanged publish nothing, so the version only
 moves when you say so. The server's reported version in `cmd/mlflow-mcp/main.go`
