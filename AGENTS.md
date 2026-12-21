@@ -45,7 +45,7 @@ Three purposes, in priority order:
 ## 5. Design rules
 
 1. **Never `panic` in a handler.** Return an error. A panic in a stdio server kills the process and the tool silently disappears from the client's tool list. (This already happened once; see §12.)
-2. **Dependency direction:** `internal/mlflow` must not import `mcp`. The client is a plain HTTP client; the server layer adapts it.
+2. **Dependency direction:** `internal/server` talks to MLflow only through `github.com/manuelgilm/mlflow-go`, which never imports `mcp`. The library is a plain HTTP client; the server layer adapts it.
 3. **No abstraction before the second caller.** No interfaces, no generics, no option structs until something actually needs them.
 4. **Return shaped data, not payloads.** A run can carry thousands of metric points. Summarise; offer raw only via an explicit resource.
 5. **Structured errors, not strings.** Callers need to distinguish "not found" from "server down" from "bad request".
@@ -56,20 +56,18 @@ Three purposes, in priority order:
 
 ```
 cmd/mlflow-mcp/main.go     wiring only: config, server, register*()
-internal/mlflow/           client.go, types.go, errors.go, client_test.go
 internal/server/           tools.go, resources.go, prompts.go
 testdata/                  golden JSON fixtures for tests
 ```
 
 ```go
-// internal/mlflow
-type Client struct { base string; http *http.Client }
-func NewClient(baseURL string) *Client
-func (c *Client) GetRun(ctx context.Context, runID string) (*Run, error)
-func (c *Client) SearchRuns(ctx context.Context, req SearchRunsRequest) (*SearchRunsResponse, error)
-func (c *Client) SearchExperiments(ctx context.Context, req SearchExperimentsRequest) (*SearchExperimentsResponse, error)
-
-type APIError struct { Status int; Code string; Message string }
+// external dependency: github.com/manuelgilm/mlflow-go
+c, err := mlflow.New(mlflow.WithTrackingURI(baseURL))
+c.Runs.Get(ctx, runID)
+c.Runs.Raw(ctx, runID)
+c.Runs.Search(ctx, mlflow.RunSearchRequest{ExperimentIDs, Filter, OrderBy, MaxResults})
+c.Experiments.List(ctx, "ACTIVE_ONLY")
+// errors: *mlflow.APIError, mlflow.IsNotFound(err)
 ```
 
 No auth, no retry, no cache in `Client` until a caller needs it.
@@ -138,7 +136,7 @@ Do **not** enumerate runs as concrete resources. `resources/list` is called on c
 
 - Do not add third-party dependencies without asking.
 - Do not add tools that wrap a single fixed API call with no judgment or shaping.
-- Do not move logic from `internal/mlflow` into handlers, or vice versa.
+- Do not move logic from `mlflow-go` into handlers, or vice versa.
 - Do not silence errors (`_ = err`) or convert them to empty results.
 - Do not add global mutable state; the client is constructed once in `main` and passed down.
 - Do not write a README that claims more than the tests prove.
