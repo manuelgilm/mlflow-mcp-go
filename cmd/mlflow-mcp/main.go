@@ -22,7 +22,7 @@ func main() {
 		log.Fatal(err)
 	}
 	handler := server.New(mlflowClient)
-	srv := mcp.NewServer(&mcp.Implementation{Name: "mlflow-mcp", Version: "0.2.1"}, nil) // keep in sync with VERSION
+	srv := mcp.NewServer(&mcp.Implementation{Name: "mlflow-mcp", Version: "0.2.2"}, nil) // keep in sync with VERSION
 	handler.RegisterTools(srv)
 	handler.RegisterResources(srv)
 	handler.RegisterPrompts(srv)
