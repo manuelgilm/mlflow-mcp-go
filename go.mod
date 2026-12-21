@@ -2,7 +2,10 @@ module github.com/manuelgilm/mlflow-mcp-go
 
 go 1.26.3
 
-require github.com/modelcontextprotocol/go-sdk v1.8.0
+require (
+	github.com/manuelgilm/mlflow-go v0.5.1
+	github.com/modelcontextprotocol/go-sdk v1.8.0
+)
 
 require (
 	github.com/google/jsonschema-go v0.4.3 // indirect

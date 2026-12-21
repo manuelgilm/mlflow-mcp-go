@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/manuelgilm/mlflow-mcp-go/internal/mlflow"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"math"
 	"strings"
 	"time"
+
+	"github.com/manuelgilm/mlflow-go"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type getRunInput struct {
@@ -60,16 +61,14 @@ func (h *Handlers) listExperiments(ctx context.Context, _ *mcp.CallToolRequest, 
 // experiments is the single source for both list_experiments and
 // mlflow://experiments, so the tool and the resource cannot drift.
 func (h *Handlers) experiments(ctx context.Context) (ExperimentList, error) {
-	// Pagination is milestone 5; 1000 is the largest page every server must
-	// support, so this only truncates past a thousand experiments.
-	resp, err := h.client.SearchExperiments(ctx, mlflow.SearchExperimentsRequest{MaxResults: 1000})
+	experiments, err := h.client.Experiments.List(ctx, "ACTIVE_ONLY")
 	if err != nil {
 		return ExperimentList{}, err
 	}
-	if resp.Experiments == nil {
+	if experiments == nil {
 		return ExperimentList{Experiments: []mlflow.Experiment{}}, nil // [] rather than null
 	}
-	return ExperimentList{Experiments: resp.Experiments}, nil
+	return ExperimentList{Experiments: experiments}, nil
 }
 
 // searchRunsInput is the first tool input with optional fields: every field
@@ -101,7 +100,7 @@ func (h *Handlers) searchRuns(ctx context.Context, _ *mcp.CallToolRequest, in se
 		return nil, SearchRunsOutput{}, fmt.Errorf("max_results must be between 1 and %d", maxSearchResults)
 	}
 
-	resp, err := h.client.SearchRuns(ctx, mlflow.SearchRunsRequest{
+	resp, err := h.client.Runs.Search(ctx, mlflow.RunSearchRequest{
 		ExperimentIDs: []string{in.ExperimentID},
 		Filter:        in.Filter,
 		OrderBy:       in.OrderBy,
@@ -122,7 +121,7 @@ func (h *Handlers) searchRuns(ctx context.Context, _ *mcp.CallToolRequest, in se
 }
 
 func (h *Handlers) getRun(ctx context.Context, _ *mcp.CallToolRequest, in getRunInput) (*mcp.CallToolResult, RunSummary, error) {
-	run, err := h.client.GetRun(ctx, in.RunID)
+	run, err := h.client.Runs.Get(ctx, in.RunID)
 	if err != nil {
 		return nil, RunSummary{}, err
 	}

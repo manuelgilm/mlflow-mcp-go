@@ -3,12 +3,11 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"github.com/manuelgilm/mlflow-mcp-go/internal/mlflow"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/manuelgilm/mlflow-go"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func (h *Handlers) RegisterResources(srv *mcp.Server) {
@@ -56,10 +55,9 @@ func (h *Handlers) readRunRaw(ctx context.Context, req *mcp.ReadResourceRequest)
 		return nil, mcp.ResourceNotFoundError(req.Params.URI)
 	}
 
-	raw, err := h.client.GetRunRaw(ctx, id)
+	raw, err := h.client.Runs.Raw(ctx, id)
 	if err != nil {
-		var apiErr *mlflow.APIError
-		if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
+		if mlflow.IsNotFound(err) {
 			return nil, mcp.ResourceNotFoundError(req.Params.URI)
 		}
 		return nil, err
@@ -95,10 +93,9 @@ func (h *Handlers) readRun(ctx context.Context, req *mcp.ReadResourceRequest) (*
 		return nil, mcp.ResourceNotFoundError(req.Params.URI)
 	}
 
-	run, err := h.client.GetRun(ctx, id)
+	run, err := h.client.Runs.Get(ctx, id)
 	if err != nil {
-		var apiErr *mlflow.APIError
-		if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
+		if mlflow.IsNotFound(err) {
 			return nil, mcp.ResourceNotFoundError(req.Params.URI)
 		}
 		return nil, err

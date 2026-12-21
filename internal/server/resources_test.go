@@ -11,10 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/manuelgilm/mlflow-go"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/manuelgilm/mlflow-mcp-go/internal/mlflow"
 )
 
 // runFixture is a minimal runs/get payload: one metric, one param, one user tag
@@ -47,7 +46,11 @@ func newSessionForURL(t *testing.T, baseURL string) *mcp.ClientSession {
 	t.Helper()
 
 	srv := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "0"}, nil)
-	handlers := New(mlflow.NewClient(baseURL))
+	mlflowClient, err := mlflow.New(mlflow.WithTrackingURI(baseURL))
+	if err != nil {
+		t.Fatalf("new mlflow client: %v", err)
+	}
+	handlers := New(mlflowClient)
 	handlers.RegisterTools(srv)
 	handlers.RegisterResources(srv)
 	handlers.RegisterPrompts(srv)
@@ -127,8 +130,8 @@ func TestReadExperiments(t *testing.T) {
 		t.Fatalf("ReadResource: %v", err)
 	}
 
-	if gotMethod != http.MethodPost || gotPath != "/api/2.0/mlflow/experiments/search" {
-		t.Errorf("upstream = %s %s, want POST experiments/search", gotMethod, gotPath)
+	if gotMethod != http.MethodGet || gotPath != "/api/2.0/mlflow/experiments/search" {
+		t.Errorf("upstream = %s %s, want GET experiments/search", gotMethod, gotPath)
 	}
 	if res.CacheScope != "private" {
 		t.Errorf("CacheScope = %q, want private", res.CacheScope)
@@ -178,8 +181,8 @@ func TestListExperiments(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("tool error: %s", res.Content)
 	}
-	if gotMethod != http.MethodPost || gotPath != "/api/2.0/mlflow/experiments/search" {
-		t.Errorf("upstream = %s %s, want POST experiments/search", gotMethod, gotPath)
+	if gotMethod != http.MethodGet || gotPath != "/api/2.0/mlflow/experiments/search" {
+		t.Errorf("upstream = %s %s, want GET experiments/search", gotMethod, gotPath)
 	}
 
 	// StructuredContent arrives decoded as any on the client side.
@@ -278,6 +281,52 @@ func TestSearchRunsRejectsOutOfRangeLimit(t *testing.T) {
 	}
 	if msg := textOf(res); !strings.Contains(msg, "max_results") {
 		t.Errorf("error text = %q, want it to name the offending argument", msg)
+	}
+}
+
+// TestListExperimentsFollowsPages exercises the library's pagination: the
+// second request must carry the page token from the first response.
+func TestListExperimentsFollowsPages(t *testing.T) {
+	var calls int
+	var gotTokens []string
+	cs := newSession(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		gotTokens = append(gotTokens, r.URL.Query().Get("page_token"))
+		if calls == 1 {
+			io.WriteString(w, `{"experiments":[
+				{"experiment_id":"0","name":"Default","lifecycle_stage":"active"}],
+				"next_page_token":"p2"}`)
+			return
+		}
+		io.WriteString(w, `{"experiments":[
+			{"experiment_id":"7","name":"ablation","lifecycle_stage":"active"}],
+			"next_page_token":""}`)
+	})
+
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "list_experiments"})
+	if err != nil {
+		t.Fatalf("CallTool: %v", err)
+	}
+	if res.IsError {
+		t.Fatalf("tool error: %s", res.Content)
+	}
+	if calls != 2 {
+		t.Fatalf("upstream calls = %d, want 2", calls)
+	}
+	if len(gotTokens) != 2 || gotTokens[0] != "" || gotTokens[1] != "p2" {
+		t.Errorf("page_token values = %q, want [\"\" \"p2\"]", gotTokens)
+	}
+
+	raw, err := json.Marshal(res.StructuredContent)
+	if err != nil {
+		t.Fatalf("re-encoding structuredContent: %v", err)
+	}
+	var got ExperimentList
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("decoding structuredContent %s: %v", raw, err)
+	}
+	if len(got.Experiments) != 2 || got.Experiments[1].Name != "ablation" {
+		t.Errorf("experiments = %+v", got.Experiments)
 	}
 }
 
